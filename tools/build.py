@@ -8,7 +8,10 @@ Run by .github/workflows/sync.yml on a schedule. It
   2. sparse-clones each extension repository listed in sources.json (Negs by
      default) and folds its profiles into the pack with negs_to_darktable_pack.py,
      one extension after another,
-  3. writes the merged pack to <out>/pack/ and a catalogue the page reads:
+  3. sparse-clones each further spectral upsampling table listed under `tables`
+     in sources.json (Athanor by default), a spektrafilm .toml descriptor beside
+     its .npy, and writes it into the pack as an SFS2 table file,
+  4. writes the merged pack to <out>/pack/ and a catalogue the page reads:
      <out>/catalog.json        every stock, its source, licence and a step wedge,
                                and the pack's spectral upsampling tables
      <out>/stocks/<stock>.json curves for the detail panel
@@ -33,8 +36,10 @@ import importlib.util
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
+import tomllib
 import urllib.request
 from pathlib import Path
 
@@ -210,6 +215,112 @@ def table_list(pack_out, pack, entry):
         })
     out.sort(key=lambda t: not t['default'])
     return out
+
+
+SF_MAX_TABLES = 8  # darktable's spektra_sim.h: tables a pack can declare
+
+
+def read_table_header(path):
+    """(shape, content hash) from the header of an SFS2 table file."""
+    with open(path, 'rb') as f:
+        head = f.read(28)
+    if head[:4] != b'SFS2':
+        sys.exit(f"{path.name} is not an SFS2 table")
+    *shape, _dtype, h = struct.unpack('<iiiiI', head[8:28])
+    return tuple(shape), h
+
+
+def write_table(path, arr, lut_id):
+    """One table in the SFS2 container darktable reads, as darktable-spektrafilm's
+    tools/spektrafilm_export_data.py writes it: float16 payload, its FNV-1a in the
+    header. Returns the content hash."""
+    lut = np.ascontiguousarray(arr, dtype=np.float16)
+    payload = lut.tobytes()
+    h = fnv1a(payload)
+    ident = lut_id.encode()[:255]
+    with open(path, 'wb') as f:
+        f.write(b'SFS2')
+        f.write(struct.pack('<i', 2))
+        f.write(struct.pack('<iii', *lut.shape))
+        f.write(struct.pack('<i', 1))
+        f.write(struct.pack('<I', h))
+        f.write(struct.pack('<i', len(ident)))
+        f.write(ident)
+        f.write(payload)
+    return h
+
+
+def add_tables(specs, work, pack_out, pack, tables):
+    """Convert each spectral upsampling table in sources.json's `tables` (a
+    spektrafilm .toml descriptor beside its .npy) into a table file in the pack.
+    Returns the catalogue entries, the source entries and the licence files.
+    The merged pack.json is left as it is: the page writes the
+    spectral_upsampling block of each download from the tables picked."""
+    entries, meta, licences = [], [], []
+    shape, _ = read_table_header(pack_out / tables[0]['file'])
+    wl = pack['wavelengths']
+    for i, spec in enumerate(specs):
+        repo_dir = work / f"table-{i}"
+        desc_path = Path(spec['descriptor'])
+        info = clone(spec['repo'], spec.get('ref', 'main'), repo_dir, sparse=[str(desc_path.parent)])
+        desc = tomllib.loads((repo_dir / desc_path).read_text())
+        ident, kind = desc.get('identifier'), desc.get('kind')
+        if not ident or not re.fullmatch(r'[A-Za-z0-9_.-]+', ident):
+            sys.exit(f"{spec['name']}: table identifier {ident!r} is missing or not a plain name")
+        if any(t['identifier'] == ident for t in tables + entries):
+            sys.exit(f"{spec['name']}: the pack already has a table {ident}")
+        if kind not in ('irradiance', 'reflectance'):
+            sys.exit(f"{spec['name']}: table {ident} has kind {kind!r}")
+        if len(tables) + len(entries) >= SF_MAX_TABLES:
+            sys.exit(f"{spec['name']}: darktable reads at most {SF_MAX_TABLES} tables from a pack")
+        arr = np.load(repo_dir / desc_path.parent / desc['file'], allow_pickle=False)
+        if arr.shape != shape:
+            sys.exit(f"{spec['name']}: table {ident} is {arr.shape}, the pack's tables are {shape}")
+        start, end, step = desc.get('array', {}).get('spectral_shape', [None] * 3)
+        if (len(wl), wl[0], wl[-1]) != (arr.shape[2], start, end):
+            sys.exit(f"{spec['name']}: table {ident} covers {start}-{end} nm in {arr.shape[2]} bands, "
+                     f"the pack {wl[0]}-{wl[-1]} nm in {len(wl)}")
+        if not np.isfinite(arr).all():
+            sys.exit(f"{spec['name']}: table {ident} holds values that are not finite")
+        decl = {'identifier': ident, 'kind': kind, 'file': f'spectra_lut_{ident}.f32'}
+        if kind == 'reflectance':
+            scene = desc.get('reflectance', {}).get('scene_illuminant')
+            if not scene or scene not in pack['illuminants']:
+                sys.exit(f"{spec['name']}: reflectance table {ident} needs scene illuminant {scene!r}, "
+                         f"which the pack does not carry")
+            decl['scene_illuminant'] = scene
+        stem = Path(desc['file']).stem
+        stem = stem[len(ident) + 1:] if stem.startswith(ident + '_') else stem
+        lut_id = f"{stem}@{pack['spektrafilm_version']}"
+        f = pack_out / decl['file']
+        h = write_table(f, arr, lut_id)
+        log(f"table {ident} from {spec['name']} @ {info['commit'][:8]}: {decl['file']}, hash {h:08x}")
+        url = spec['repo'].removesuffix('.git')
+        entries.append({
+            'identifier': ident,
+            'kind': kind,
+            'file': decl['file'],
+            'default': False,
+            'optional': True,
+            'scene_illuminant': decl.get('scene_illuminant'),
+            'lut_hash': f'{h:08x}',
+            'lut_id': lut_id,
+            'decl': decl,
+            'size': f.stat().st_size,
+            'sha256': sha256(f),
+            'source': spec['name'],
+            'title': desc.get('title'),
+            'url': url,
+            'compare': spec.get('compare'),
+        })
+        meta.append({'name': spec['name'], 'repo': spec['repo'], 'ref': spec.get('ref', 'main'), **info,
+                     'role': 'table', 'table': ident, 'title': desc.get('title')})
+        lic = spec.get('license')
+        if lic:
+            if not (repo_dir / lic).exists():
+                sys.exit(f"{spec['name']}: licence file {lic} is not in the repository")
+            licences.append((repo_dir / lic, f"{spec['name']}-{Path(lic).name}"))
+    return entries, meta, licences
 
 
 def development_index(data):
@@ -473,6 +584,12 @@ def main():
         del s['sort']
 
     tables = table_list(pack_out, pack, base_entry)
+    extra, table_meta, table_licences = add_tables(sources.get('tables', []), work, pack_out, pack, tables)
+    tables += extra
+    source_meta += table_meta
+    for src, name in table_licences:
+        shutil.copy2(src, pack_out / 'licenses' / name)
+    licence_files += table_licences
     shared = {'pack.json': {'size': (pack_out / 'pack.json').stat().st_size,
                             'sha256': sha256(pack_out / 'pack.json')}}
     seed = None

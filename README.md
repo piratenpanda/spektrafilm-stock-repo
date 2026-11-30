@@ -22,7 +22,15 @@ sources.json ──► tools/build.py ──► site/data/ ──► GitHub Page
    ([Negs](https://github.com/noahhaasis/negs) by default) and folds it into
    the pack with `tools/negs_to_darktable_pack.py`, unchanged. Several
    extensions are applied one after another.
-3. It writes `site/data/`:
+3. It sparse-clones each repository under `tables` in `sources.json`
+   ([Athanor](https://github.com/alchemy-color/athanor) by default), reads the
+   spektrafilm `.toml` descriptor and its `.npy`, checks shape, wavelength range
+   and scene illuminant against the pack, and writes the table as
+   `spectra_lut_<identifier>.f32` in the SFS2 container darktable-spektrafilm's
+   `tools/spektrafilm_export_data.py` writes (float16, FNV-1a in the header).
+   The merged `pack.json` is not changed; the page declares the table in each
+   download that carries it.
+4. It writes `site/data/`:
    - `pack/` the merged pack: `pack.json`, every `spectra_lut*.f32` table,
      `profiles/`, `licenses/`
    - `catalog.json` every stock with its source, licence, paper, sizes,
@@ -31,7 +39,7 @@ sources.json ──► tools/build.py ──► site/data/ ──► GitHub Page
      pack's spectral tables; and the `pack_hash` seed described below
    - `stocks/<stock>.json` curves for the detail panel
    - `build-log.txt` the merge script's full output
-4. The page (`site/index.html`, `app.js`, `style.css`) reads the catalogue.
+5. The page (`site/index.html`, `app.js`, `style.css`) reads the catalogue.
    On download it fetches the chosen profiles, `pack.json` and the chosen
    spectral tables, adds any paper a chosen film prints on, and zips them as
    `<pack_hash>.zip` holding one `<pack_hash>/` folder with `pack.json`, the
@@ -48,7 +56,10 @@ sources.json ──► tools/build.py ──► site/data/ ──► GitHub Page
 ## Spectral upsampling and pack identity
 
 With a pack format 3 base the page offers each spectral upsampling table: put
-it in the pack or leave it out, and pick the one new edits start with. The
+it in the pack or leave it out, and pick the one new edits start with. Tables
+added from `tables` in `sources.json` are left out until ticked, link to their
+source and, when the entry gives a `compare` URL, to its comparison page
+([Athanor's](https://alchemy-color.github.io/athanor/compare.html)). The
 downloaded `pack.json` gets a `spectral_upsampling` list of exactly those
 tables, the default first and flagged, and is otherwise byte for byte the
 merged pack's.
@@ -119,11 +130,30 @@ manifest's default, set `base.pack` to its path (`packs/0.3.4`), its
 `pack_hash` or its spektrafilm version. It has to be a pack format 3 pack with
 a `pack_hash`, so not `packs/0.3.3`.
 
+## Adding a spectral table
+
+Add an entry to `tables` in `sources.json`:
+
+```json
+{ "name": "My table", "repo": "https://github.com/me/my-table", "ref": "main",
+  "descriptor": "tables/mytable2026_reflectance_xy_tc.toml",
+  "license": "LICENSE", "compare": "https://example.org/compare.html" }
+```
+
+`descriptor` is a spektrafilm LUT sidecar (`identifier`, `kind`, `file`,
+`[array] spectral_shape`, and `[reflectance] scene_illuminant` for a reflectance
+table), with the `.npy` it names in the same folder. The array must have the
+shape of the pack's own tables (192 × 192 × 81, 380–780 nm), the identifier must
+be new to the pack, and darktable reads at most eight tables. `license` and
+`compare` are optional.
+
 ## Licences
 
 The film data is CC BY-SA 4.0: spektrafilm by Andrea Volpato, Fotufilm
 profiles by MUAStudio Inc., Negs preparations by Noah Haasis, packaged for
-darktable by the darktable project. Every profile in a downloaded pack carries its own
+darktable by the darktable project. The Athanor 2026 beta 1 table is by Paulo
+Cunha Martins - Alchemy Color, CC BY-SA 4.0; its licence is shipped in the
+pack's `licenses/` folder. Every profile in a downloaded pack carries its own
 copyright and licence notice; the licence texts, sources and changes are
 linked from the page.
 fflate is MIT (`site/vendor/fflate-LICENSE.txt`).

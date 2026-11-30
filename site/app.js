@@ -45,12 +45,13 @@
     const tables = cat.tables || [];
     const byFile = new Map(tables.map(t => [t.file, t]));
     const byIdent = new Map(tables.filter(t => t.identifier).map(t => [t.identifier, t]));
-    up.include = new Set(tables.map(t => t.file));
+    // tables from outside darktable's pack go in only when picked
+    up.include = new Set(tables.filter(t => !t.optional).map(t => t.file));
     up.def = tables[0] ? tables[0].file : null;
     const q = new URLSearchParams(location.search);
     if (q.get('table') && byIdent.has(q.get('table'))) {
       up.def = byIdent.get(q.get('table')).file;
-      if (q.get('only') === '1') up.include = new Set([up.def]);
+      up.include = q.get('only') === '1' ? new Set([up.def]) : up.include.add(up.def);
       return;
     }
     if (saved && Array.isArray(saved.tables)) {
@@ -263,7 +264,9 @@
       const skipped = (s.skipped || []).length
         ? `<p>${plural(s.skipped.length, 'profile', 'profiles')} skipped: ${s.skipped.map(x => esc(x.stock)).join(', ')}.</p>` : '';
       return `<div class="src"><h3>${esc(s.name)}</h3>
-        <p>${s.role === 'base' ? `darktable’s data pack <code>${esc(s.pack)}</code>, ${plural(s.profiles, 'profile', 'profiles')}.` : `${plural(s.profiles, 'stock', 'stocks')} added to darktable’s pack.`}</p>
+        <p>${s.role === 'base' ? `darktable’s data pack <code>${esc(s.pack)}</code>, ${plural(s.profiles, 'profile', 'profiles')}.`
+          : s.role === 'table' ? `Spectral upsampling table <code>${esc(s.table)}</code>${s.title ? `: ${esc(s.title)}` : ''}.`
+          : `${plural(s.profiles, 'stock', 'stocks')} added to darktable’s pack.`}</p>
         <a href="${esc(url)}">${esc(url.replace('https://', ''))}</a>
         <p>Commit <a href="${esc(url)}/commit/${esc(s.commit)}"><code>${esc(s.commit.slice(0, 8))}</code></a>, ${esc(new Date(s.date).toLocaleDateString())}: ${esc(s.subject)}</p>
         ${skipped}</div>`;
@@ -374,17 +377,20 @@
       const what = t.kind === 'reflectance'
         ? `Reflectance table, recovered under ${esc(t.scene_illuminant || 'its scene illuminant')}.${/beta/i.test(t.identifier) ? ' A beta: it renders differently, not better.' : ''}`
         : `Irradiance table.${t === first ? ' The one every edit so far was made with.' : ''}`;
+      const from = t.source
+        ? ` Not in darktable’s pack: ${esc(t.title || t.identifier)}, from <a href="${esc(t.url)}">${esc(t.source)}</a>.${t.compare ? ` <a href="${esc(t.compare)}">Compare its renders</a> with Hanatos and Arctic.` : ''}`
+        : '';
       return `<div class="module" data-file="${esc(t.file)}">
         <label class="module-main"><input type="checkbox" data-include ${on ? 'checked' : ''} ${on && up.include.size === 1 ? 'disabled' : ''}>
           <span class="module-text"><span class="module-name">${esc(tableName(t))}</span>
-          <span class="module-description">${what} <code>${esc(t.file)}</code>, ${mb(t.size)}, table hash <code>${esc(t.lut_hash || '?')}</code>.</span></span></label>
+          <span class="module-description">${what}${from} <code>${esc(t.file)}</code>, ${mb(t.size)}, table hash <code>${esc(t.lut_hash || '?')}</code>.</span></span></label>
         <label class="module-default"><input type="radio" name="table-default" data-default ${def ? 'checked' : ''}> New edits start with it</label>
       </div>`;
     }).join('');
     const w = $('#tables-warn');
     const msgs = [];
     if (up.def !== first.file) msgs.push(`New edits start with ${tableName(cat.tables.find(t => t.file === up.def))}. Edits that never chose a table render with it too, and darktable warns that they were developed with a different one.`);
-    const out = cat.tables.filter(t => !up.include.has(t.file));
+    const out = cat.tables.filter(t => !t.optional && !up.include.has(t.file));
     if (out.length) msgs.push(`Leaves out ${out.map(tableName).join(' and ')}. Edits that use it ask darktable to fetch a pack that carries it.`);
     w.hidden = !msgs.length;
     w.textContent = msgs.join(' ');
