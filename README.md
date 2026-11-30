@@ -57,9 +57,10 @@ sources.json ──► tools/build.py ──► site/data/ ──► GitHub Page
 
 With a pack format 3 base the page offers each spectral upsampling table: put
 it in the pack or leave it out, and pick the one new edits start with. Tables
-added from `tables` in `sources.json` are left out until ticked, link to their
-source and, when the entry gives a `compare` URL, to its comparison page
-([Athanor's](https://alchemy-color.github.io/athanor/compare.html)). The
+added from `tables` in `sources.json` are left out until ticked and link to
+their source. The section links
+[Athanor's comparison page](https://alchemy-color.github.io/athanor/compare.html),
+which shows the same frames through Hanatos, Arctic and Athanor. The
 downloaded `pack.json` gets a `spectral_upsampling` list of exactly those
 tables, the default first and flagged, and is otherwise byte for byte the
 merged pack's.
@@ -137,15 +138,15 @@ Add an entry to `tables` in `sources.json`:
 ```json
 { "name": "My table", "repo": "https://github.com/me/my-table", "ref": "main",
   "descriptor": "tables/mytable2026_reflectance_xy_tc.toml",
-  "license": "LICENSE", "compare": "https://example.org/compare.html" }
+  "license": "LICENSE" }
 ```
 
 `descriptor` is a spektrafilm LUT sidecar (`identifier`, `kind`, `file`,
 `[array] spectral_shape`, and `[reflectance] scene_illuminant` for a reflectance
 table), with the `.npy` it names in the same folder. The array must have the
 shape of the pack's own tables (192 × 192 × 81, 380–780 nm), the identifier must
-be new to the pack, and darktable reads at most eight tables. `license` and
-`compare` are optional.
+be new to the pack, and darktable reads at most eight tables. `license` is
+optional.
 
 ## Licences
 

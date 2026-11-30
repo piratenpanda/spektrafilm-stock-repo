@@ -311,7 +311,6 @@ def add_tables(specs, work, pack_out, pack, tables):
             'source': spec['name'],
             'title': desc.get('title'),
             'url': url,
-            'compare': spec.get('compare'),
         })
         meta.append({'name': spec['name'], 'repo': spec['repo'], 'ref': spec.get('ref', 'main'), **info,
                      'role': 'table', 'table': ident, 'title': desc.get('title')})

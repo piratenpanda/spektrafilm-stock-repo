@@ -18,8 +18,7 @@
       "repo": "https://github.com/alchemy-color/athanor",
       "ref": "main",
       "descriptor": "tables/athanor2026beta1_reflectance_xy_tc.toml",
-      "license": "LICENSE-DATA.md",
-      "compare": "https://alchemy-color.github.io/athanor/compare.html"
+      "license": "LICENSE-DATA.md"
     }
   ]
 }

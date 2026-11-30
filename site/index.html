@@ -68,7 +68,7 @@
   <section class="section upsampling" id="upsampling" aria-labelledby="up-h" hidden>
     <h2 id="up-h">Spectral upsampling</h2>
     <div class="section-body">
-      <p class="note">darktable turns each pixel’s colour into a spectrum before the film sees it, through a spectral upsampling table. The pack can carry one table or several; the module lists every table it carries, and an edit records the one it renders with. Tables from outside darktable’s pack are left out until you tick them.</p>
+      <p class="note">darktable turns each pixel’s colour into a spectrum before the film sees it, through a spectral upsampling table. The pack can carry one table or several; the module lists every table it carries, and an edit records the one it renders with. Tables from outside darktable’s pack are left out until you tick them. To see how the three methods differ, <a href="https://alchemy-color.github.io/athanor/compare.html">compare Hanatos, Arctic and Athanor</a> on the same frames.</p>
       <div class="modules" id="tables"></div>
       <p class="module-warning" id="tables-warn" hidden></p>
     </div>
@@ -112,7 +112,7 @@
     <details><summary>Can I share or sell the pack?</summary>
       <p>The profiles are CC BY-SA 4.0. You can share and adapt them if you credit the authors, keep the licence and note your changes; every profile in the zip carries its author and licence in its <code>metadata</code> block, and the full licence texts are linked under <a href="#sources">Sources</a>. Pass those on if you share the pack. The spektrafilm author asks that the data is not resold.</p></details>
     <details><summary>Which spectral upsampling table should I pick?</summary>
-      <p><code>hanatos2025</code> is the table darktable’s pack has always shipped and the one every existing edit was made with. <code>arctic2026beta04</code> is a reflectance table recovered under D65, and a beta: it renders differently, not better. <code>athanor2026beta1</code> is a reflectance table by Paulo Cunha Martins (Alchemy Color), also recovered under D65 and also a beta, not part of darktable’s pack; its author’s <a href="https://alchemy-color.github.io/athanor/compare.html">comparison page</a> shows the same frames through Hanatos, Arctic and Athanor side by side. Keep several in the pack to switch per edit in the module. Making arctic the table new edits start with also changes edits that never chose a table, and darktable then warns that they were developed with a different one.</p></details>
+      <p><code>hanatos2025</code> is the table darktable’s pack has always shipped and the one every existing edit was made with. <code>arctic2026beta04</code> is a reflectance table recovered under D65, and a beta: it renders differently, not better. <code>athanor2026beta1</code> is a reflectance table by Paulo Cunha Martins (Alchemy Color), also recovered under D65 and also a beta, not part of darktable’s pack. Keep several in the pack to switch per edit in the module. Making arctic the table new edits start with also changes edits that never chose a table, and darktable then warns that they were developed with a different one.</p></details>
     </div>
   </section>
 

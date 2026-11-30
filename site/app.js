@@ -378,7 +378,7 @@
         ? `Reflectance table, recovered under ${esc(t.scene_illuminant || 'its scene illuminant')}.${/beta/i.test(t.identifier) ? ' A beta: it renders differently, not better.' : ''}`
         : `Irradiance table.${t === first ? ' The one every edit so far was made with.' : ''}`;
       const from = t.source
-        ? ` Not in darktable’s pack: ${esc(t.title || t.identifier)}, from <a href="${esc(t.url)}">${esc(t.source)}</a>.${t.compare ? ` <a href="${esc(t.compare)}">Compare its renders</a> with Hanatos and Arctic.` : ''}`
+        ? ` Not in darktable’s pack: ${esc(t.title || t.identifier)}, from <a href="${esc(t.url)}">${esc(t.source)}</a>.`
         : '';
       return `<div class="module" data-file="${esc(t.file)}">
         <label class="module-main"><input type="checkbox" data-include ${on ? 'checked' : ''} ${on && up.include.size === 1 ? 'disabled' : ''}>
