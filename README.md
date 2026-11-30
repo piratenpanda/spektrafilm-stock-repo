@@ -152,7 +152,7 @@ optional.
 
 The film data is CC BY-SA 4.0: spektrafilm by Andrea Volpato, Fotufilm
 profiles by MUAStudio Inc., Negs preparations by Noah Haasis, packaged for
-darktable by the darktable project. The Athanor 2026 beta 1 table is by Paulo
+darktable by the darktable project. The Athanor 2026 beta 2 table is by Paulo
 Cunha Martins - Alchemy Color, CC BY-SA 4.0; its licence is shipped in the
 pack's `licenses/` folder. Every profile in a downloaded pack carries its own
 copyright and licence notice; the licence texts, sources and changes are
