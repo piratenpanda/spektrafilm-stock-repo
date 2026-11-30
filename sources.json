@@ -17,7 +17,7 @@
       "name": "Athanor",
       "repo": "https://github.com/alchemy-color/athanor",
       "ref": "main",
-      "descriptor": "tables/athanor2026beta2_reflectance_xy_tc.toml",
+      "descriptor": "tables/athanor*_reflectance_xy_tc.toml",
       "license": "LICENSE-DATA.md"
     }
   ]

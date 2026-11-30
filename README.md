@@ -148,11 +148,35 @@ shape of the pack's own tables (192 × 192 × 81, 380–780 nm), the identifier 
 be new to the pack, and darktable reads at most eight tables. `license` is
 optional.
 
+### Following new releases
+
+`descriptor` can be a glob instead of one file, as the Athanor entry is:
+
+```json
+"descriptor": "tables/athanor*_reflectance_xy_tc.toml"
+```
+
+The build then reads every descriptor the glob matches and uses the newest
+release by the `identifier` each declares, so the nightly job takes up a new
+release as soon as the repository publishes it, with no change here. Numbers
+compare as numbers and a pre-release sorts below the release it leads to:
+`athanor2026beta1` < `athanor2026beta2` < `athanor2026beta2_1` <
+`athanor2026rc1` < `athanor2026` < `athanor2027beta1`. The build log says which
+descriptors matched and which one it used, and, given `--previous`, when the
+table moved to a newer release. Two descriptors that sort as the same release
+stop the build. The catalogue lists the releases a table replaces under
+`supersedes`, and the page carries a saved choice or a `?table=` link of an
+older release over to the newer one. Name a single descriptor to pin a release.
+
+Moving to a new release drops the old table from the packs the page builds,
+so edits made with the old one need a pack folder that still carries it.
+
 ## Licences
 
 The film data is CC BY-SA 4.0: spektrafilm by Andrea Volpato, Fotufilm
 profiles by MUAStudio Inc., Negs preparations by Noah Haasis, packaged for
-darktable by the darktable project. The Athanor 2026 beta 2 table is by Paulo
+darktable by the darktable project. The Athanor table (2026 beta 2.1 at the
+time of writing; the build follows its newest release) is by Paulo
 Cunha Martins - Alchemy Color, CC BY-SA 4.0; its licence is shipped in the
 pack's `licenses/` folder. Every profile in a downloaded pack carries its own
 copyright and licence notice; the licence texts, sources and changes are

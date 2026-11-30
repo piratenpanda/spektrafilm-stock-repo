@@ -10,7 +10,8 @@ Run by .github/workflows/sync.yml on a schedule. It
      one extension after another,
   3. sparse-clones each further spectral upsampling table listed under `tables`
      in sources.json (Athanor by default), a spektrafilm .toml descriptor beside
-     its .npy, and writes it into the pack as an SFS2 table file,
+     its .npy, and writes it into the pack as an SFS2 table file; a descriptor
+     given as a glob follows the newest release the repository publishes,
   4. writes the merged pack to <out>/pack/ and a catalogue the page reads:
      <out>/catalog.json        every stock, its source, licence and a step wedge,
                                and the pack's spectral upsampling tables
@@ -250,7 +251,58 @@ def write_table(path, arr, lut_id):
     return h
 
 
-def add_tables(specs, work, pack_out, pack, tables):
+PRERELEASE = {'dev': 0, 'alpha': 1, 'a': 1, 'beta': 2, 'b': 2, 'pre': 3, 'rc': 3}
+
+
+def release_key(ident):
+    """Sort key putting a table identifier's releases in order, so
+    athanor2026beta1 < athanor2026beta2 < athanor2026beta2_1 < athanor2026rc1
+    < athanor2026 < athanor2026_1 < athanor2027beta1. Numbers compare as
+    numbers; a pre-release tag sorts below the release it leads up to, which
+    sorts below any further number."""
+    key = []
+    for tok in re.findall(r'\d+|[A-Za-z]+', ident.lower()):
+        if tok.isdigit():
+            key.append((3, int(tok), ''))
+        elif tok in PRERELEASE:
+            key.append((0, PRERELEASE[tok], ''))
+        else:
+            key.append((2, 0, tok))
+    return key + [(1, 0, '')]  # the end: above a pre-release tag, below a number
+
+
+def resolve_descriptor(spec, repo_dir):
+    """The descriptor to use for a `tables` entry, and the older releases it
+    supersedes. A plain path is used as it is. A glob (tables/athanor*.toml)
+    picks the newest release among the descriptors it matches, by the
+    identifier each one declares, so the nightly build takes up a new release
+    as soon as the repository publishes it."""
+    pattern = spec['descriptor']
+    if not any(c in pattern for c in '*?['):
+        return Path(pattern), []
+    found = []
+    for path in sorted(repo_dir.glob(pattern)):
+        try:
+            ident = tomllib.loads(path.read_text()).get('identifier')
+        except tomllib.TOMLDecodeError as e:
+            log(f"{spec['name']}: skipping {path.relative_to(repo_dir)}, not valid TOML ({e})")
+            continue
+        if not ident or not re.fullmatch(r'[A-Za-z0-9_.-]+', ident):
+            log(f"{spec['name']}: skipping {path.relative_to(repo_dir)}, no plain identifier")
+            continue
+        found.append((release_key(ident), ident, path.relative_to(repo_dir)))
+    if not found:
+        sys.exit(f"{spec['name']}: no descriptor in the repository matches {pattern}")
+    found.sort()
+    if len(found) > 1 and found[-1][0] == found[-2][0]:
+        sys.exit(f"{spec['name']}: {found[-2][1]} and {found[-1][1]} are the same release; "
+                 f"name one descriptor in sources.json instead of {pattern}")
+    newest = found[-1]
+    log(f"{spec['name']}: {pattern} matches {', '.join(f[1] for f in found)}; using {newest[1]}")
+    return newest[2], [f[1] for f in found[:-1]]
+
+
+def add_tables(specs, work, pack_out, pack, tables, previous=()):
     """Convert each spectral upsampling table in sources.json's `tables` (a
     spektrafilm .toml descriptor beside its .npy) into a table file in the pack.
     Returns the catalogue entries, the source entries and the licence files.
@@ -261,8 +313,11 @@ def add_tables(specs, work, pack_out, pack, tables):
     wl = pack['wavelengths']
     for i, spec in enumerate(specs):
         repo_dir = work / f"table-{i}"
-        desc_path = Path(spec['descriptor'])
-        info = clone(spec['repo'], spec.get('ref', 'main'), repo_dir, sparse=[str(desc_path.parent)])
+        # the folder to check out: the descriptor's, up to the first glob character
+        folder = Path(re.split(r'[*?[]', spec['descriptor'])[0]).parent \
+            if any(c in spec['descriptor'] for c in '*?[') else Path(spec['descriptor']).parent
+        info = clone(spec['repo'], spec.get('ref', 'main'), repo_dir, sparse=[str(folder)])
+        desc_path, older = resolve_descriptor(spec, repo_dir)
         desc = tomllib.loads((repo_dir / desc_path).read_text())
         ident, kind = desc.get('identifier'), desc.get('kind')
         if not ident or not re.fullmatch(r'[A-Za-z0-9_.-]+', ident):
@@ -295,6 +350,9 @@ def add_tables(specs, work, pack_out, pack, tables):
         f = pack_out / decl['file']
         h = write_table(f, arr, lut_id)
         log(f"table {ident} from {spec['name']} @ {info['commit'][:8]}: {decl['file']}, hash {h:08x}")
+        was = [p for p in previous if p.get('source') == spec['name'] and p.get('identifier') != ident]
+        for p in was:
+            log(f"{spec['name']}: updated from {p['identifier']} to {ident}")
         url = spec['repo'].removesuffix('.git')
         entries.append({
             'identifier': ident,
@@ -311,9 +369,15 @@ def add_tables(specs, work, pack_out, pack, tables):
             'source': spec['name'],
             'title': desc.get('title'),
             'url': url,
+            # older releases of this table, so the page can carry a choice of
+            # one of them over to this one
+            'supersedes': sorted({*older, *(p['identifier'] for p in was),
+                                  *(o for p in was for o in p.get('supersedes', []))} - {ident},
+                                 key=release_key),
         })
         meta.append({'name': spec['name'], 'repo': spec['repo'], 'ref': spec.get('ref', 'main'), **info,
-                     'role': 'table', 'table': ident, 'title': desc.get('title')})
+                     'role': 'table', 'table': ident, 'title': desc.get('title'),
+                     'descriptor': str(desc_path)})
         lic = spec.get('license')
         if lic:
             if not (repo_dir / lic).exists():
@@ -449,15 +513,14 @@ def detail(d):
 
 
 def load_previous(where):
+    """The live site's catalogue, or {} when there is none to read."""
     if not where:
         return {}
     try:
         if re.match(r'https?://', where):
             with urllib.request.urlopen(where, timeout=20) as r:
-                prev = json.load(r)
-        else:
-            prev = json.loads(Path(where).read_text())
-        return {s['stock']: s.get('first_seen') for s in prev.get('stocks', [])}
+                return json.load(r)
+        return json.loads(Path(where).read_text())
     except Exception as e:  # first deploy, or the site is down: start fresh
         log(f"previous catalogue not read ({e}); every stock is dated today")
         return {}
@@ -533,7 +596,8 @@ def main():
     (out / 'build-log.txt').write_text('\n'.join(build_log) or 'no extensions configured\n')
 
     pack = json.loads((pack_out / 'pack.json').read_text())
-    first_seen = load_previous(args.previous)
+    previous = load_previous(args.previous)
+    first_seen = {s['stock']: s.get('first_seen') for s in previous.get('stocks', [])}
     profiles = {}
     for p in sorted((pack_out / 'profiles').glob('*.json')):
         d = json.loads(p.read_text())
@@ -583,7 +647,8 @@ def main():
         del s['sort']
 
     tables = table_list(pack_out, pack, base_entry)
-    extra, table_meta, table_licences = add_tables(sources.get('tables', []), work, pack_out, pack, tables)
+    extra, table_meta, table_licences = add_tables(sources.get('tables', []), work, pack_out, pack, tables,
+                                                   previous.get('tables', []))
     tables += extra
     source_meta += table_meta
     for src, name in table_licences:

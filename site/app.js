@@ -45,6 +45,13 @@
     const tables = cat.tables || [];
     const byFile = new Map(tables.map(t => [t.file, t]));
     const byIdent = new Map(tables.filter(t => t.identifier).map(t => [t.identifier, t]));
+    // a table the nightly build has moved to a newer release stands in for the
+    // releases it supersedes, so a saved choice or a shared link follows it
+    tables.forEach(t => (t.supersedes || []).forEach(old => {
+      if (!byIdent.has(old)) byIdent.set(old, t);
+      const f = `spectra_lut_${old}.f32`;
+      if (!byFile.has(f)) byFile.set(f, t);
+    }));
     // tables from outside darktable's pack go in only when picked
     up.include = new Set(tables.filter(t => !t.optional).map(t => t.file));
     up.def = tables[0] ? tables[0].file : null;
@@ -55,9 +62,10 @@
       return;
     }
     if (saved && Array.isArray(saved.tables)) {
-      const inc = saved.tables.filter(f => byFile.has(f));
+      const inc = saved.tables.filter(f => byFile.has(f)).map(f => byFile.get(f).file);
       if (inc.length) up.include = new Set(inc);
-      if (saved.table_default && up.include.has(saved.table_default)) up.def = saved.table_default;
+      const def = saved.table_default && byFile.get(saved.table_default);
+      if (def && up.include.has(def.file)) up.def = def.file;
       else up.def = tables.find(t => up.include.has(t.file)).file;
     }
   }
@@ -367,6 +375,18 @@
   const upsamplingKnown = () => (cat.tables || []).some(t => t.identifier);
   const tableName = t => t.identifier || 'spectral table';
 
+  // the page's prose names the tables added from sources.json; fill in the
+  // release the build actually carries
+  function renderTableNames() {
+    document.querySelectorAll('[data-table-source]').forEach(el => {
+      const t = (cat.tables || []).find(x => x.source === el.dataset.tableSource);
+      if (!t) return;
+      el.textContent = el.dataset.tableField === 'title'
+        ? (t.title || t.identifier).split(',')[0]
+        : t.identifier;
+    });
+  }
+
   function renderTables() {
     const sec = $('#upsampling');
     if (!upsamplingKnown()) { sec.hidden = true; return; }
@@ -614,6 +634,7 @@
     byId = new Map(cat.stocks.map(s => [s.stock, s]));
     baseline = cat.stocks.map(s => s.first_seen).sort()[0];
     restore();
+    renderTableNames();
     renderSources();
     renderTables();
     renderGroups();
